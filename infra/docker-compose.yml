@@ -1,0 +1,121 @@
+name: idle
+
+services:
+  postgres:
+    # arm64-native PostGIS (community multi-arch mirror of postgis/postgis).
+    image: imresamu/postgis:16-3.4
+    container_name: idle_postgres
+    environment:
+      POSTGRES_USER: idle
+      POSTGRES_PASSWORD: idle
+      POSTGRES_DB: idle
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U idle -d idle"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: idle_redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    container_name: idle_minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: idle
+      MINIO_ROOT_PASSWORD: idle12345
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # One-shot: bring the schema up to date and load dev seed data, then exit.
+  # `api` waits for this to finish successfully before it starts.
+  migrate:
+    build:
+      context: ../api
+    image: idle_api
+    container_name: idle_migrate
+    environment: &api_env
+      DATABASE_URL: postgresql+asyncpg://idle:idle@postgres:5432/idle
+      REDIS_URL: redis://redis:6379/0
+      S3_ENDPOINT_URL: http://minio:9000
+      # Sign photo URLs for an address the device/simulator can reach (host-mapped MinIO).
+      S3_PUBLIC_ENDPOINT_URL: http://localhost:9000
+      S3_ACCESS_KEY: idle
+      S3_SECRET_KEY: idle12345
+      S3_BUCKET: idle-photos
+    command: sh -c "alembic upgrade head && python -m app.seed_demo"
+    volumes:
+      - ../api:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: ../api
+    image: idle_api
+    container_name: idle_api
+    environment: *api_env
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    ports:
+      - "8000:8000"
+    volumes:
+      # Live-reload: edits on the host are picked up without rebuilding.
+      - ../api:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health').status==200 else 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Background worker: fires the scheduled photo-unlock reveal at each ends_at.
+  worker:
+    build:
+      context: ../api
+    image: idle_api
+    container_name: idle_worker
+    environment: *api_env
+    command: python -m app.worker
+    volumes:
+      - ../api:/app
+    depends_on:
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  miniodata:
