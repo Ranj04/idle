@@ -8,6 +8,10 @@ extend-exclude = ["alembic"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 
+[tool.ruff.lint.isort]
+# The local alembic/ migrations folder would otherwise make `alembic` first-party.
+known-third-party = ["alembic"]
+
 [tool.ruff.lint.flake8-bugbear]
 # FastAPI's Depends()/Query()/etc. in argument defaults is the intended idiom.
 extend-immutable-calls = [
