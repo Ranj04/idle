@@ -171,3 +171,51 @@ def test_moderation_blocks_share(
     # Removed by moderation -> no longer listed.
     listed = client.get(f"/activities/{act['id']}/photos", headers=owner["headers"]).json()
     assert listed == []
+
+
+def test_upload_rejects_svg_and_mismatched_content_type(
+    client, make_user, make_activity, sfsu_campus_id
+):
+    owner = make_user(sfsu_campus_id, "owner@sfsu.edu")
+    act = make_activity(owner["headers"])
+
+    svg = client.post(
+        f"/activities/{act['id']}/photos",
+        headers=owner["headers"],
+        files={"file": ("shot.svg", b"<svg></svg>", "image/svg+xml")},
+    )
+    assert svg.status_code == 400
+
+    mismatch = client.post(
+        f"/activities/{act['id']}/photos",
+        headers=owner["headers"],
+        files={"file": ("shot.png", IMG, "image/png")},
+    )
+    assert mismatch.status_code == 400
+
+
+def test_upload_accepts_png_magic_bytes(
+    client, make_user, make_activity, sfsu_campus_id
+):
+    owner = make_user(sfsu_campus_id, "owner@sfsu.edu")
+    act = make_activity(owner["headers"])
+    png = b"\x89PNG\r\n\x1a\nminimal"
+    response = client.post(
+        f"/activities/{act['id']}/photos",
+        headers=owner["headers"],
+        files={"file": ("shot.png", png, "image/png")},
+    )
+    assert response.status_code == 201, response.text
+
+
+def test_upload_rejects_over_limit_while_reading(
+    client, make_user, make_activity, sfsu_campus_id, monkeypatch
+):
+    from app.routers import photos
+
+    owner = make_user(sfsu_campus_id, "owner@sfsu.edu")
+    act = make_activity(owner["headers"])
+    monkeypatch.setattr(photos.settings, "max_photo_bytes", 8)
+
+    response = _upload(client, owner["headers"], act["id"], content=IMG)
+    assert response.status_code == 413

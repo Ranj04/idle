@@ -1,4 +1,3 @@
-import mimetypes
 import uuid
 from datetime import UTC, datetime
 
@@ -22,6 +21,34 @@ router = APIRouter(tags=["photos"])
 
 # Visibilities that mean "shared beyond the owner".
 _SHARED = (PhotoVisibility.profile, PhotoVisibility.campus)
+_UPLOAD_TYPES = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+    "image/heic": ".heic",
+    "image/heif": ".heif",
+}
+_READ_CHUNK_BYTES = 64 * 1024
+
+
+def _sniff_image_type(data: bytes) -> str | None:
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if len(data) >= 12 and data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        return "image/webp"
+    if len(data) >= 16 and data[4:8] == b"ftyp":
+        box_size = int.from_bytes(data[:4], "big")
+        if box_size < 16 or box_size > len(data):
+            return None
+        brands = {data[8:12]}
+        brands.update(data[offset : offset + 4] for offset in range(16, box_size - 3, 4))
+        if brands & {b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis"}:
+            return "image/heic"
+        if brands & {b"mif1", b"msf1", b"heif"}:
+            return "image/heif"
+    return None
 
 
 def _signed_url(key: str) -> str:
@@ -64,19 +91,28 @@ async def upload_photo(
     if act.status == ActivityStatus.cancelled:
         raise HTTPException(status_code=400, detail="activity is cancelled")
 
-    content_type = file.content_type or "application/octet-stream"
-    if not content_type.startswith("image/"):
-        raise HTTPException(status_code=400, detail="only image uploads are allowed")
-    data = await file.read()
+    content_type = (file.content_type or "").split(";", 1)[0].strip().lower()
+    if content_type not in _UPLOAD_TYPES:
+        raise HTTPException(status_code=400, detail="unsupported image type")
+
+    chunks: list[bytes] = []
+    total = 0
+    while chunk := await file.read(_READ_CHUNK_BYTES):
+        total += len(chunk)
+        if total > settings.max_photo_bytes:
+            raise HTTPException(status_code=413, detail="image too large")
+        chunks.append(chunk)
+    data = b"".join(chunks)
     if not data:
         raise HTTPException(status_code=400, detail="empty upload")
-    if len(data) > settings.max_photo_bytes:
-        raise HTTPException(status_code=413, detail="image too large")
+    sniffed_type = _sniff_image_type(data)
+    if sniffed_type is None or sniffed_type != content_type:
+        raise HTTPException(status_code=400, detail="image content does not match its type")
 
     photo_id = uuid.uuid4()
-    ext = mimetypes.guess_extension(content_type) or ".bin"
+    ext = _UPLOAD_TYPES[sniffed_type]
     key = f"activities/{activity_id}/{photo_id}{ext}"
-    await run_in_threadpool(put_object, key, data, content_type)
+    await run_in_threadpool(put_object, key, data, sniffed_type)
 
     now = datetime.now(UTC)
     photo = Photo(
