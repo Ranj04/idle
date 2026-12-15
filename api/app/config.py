@@ -60,6 +60,10 @@ class Settings(BaseSettings):
     # outside dev, select a registered provider (see app/mailer.py).
     email_backend: str = "console"
 
+    # Content moderation. "allow_all" passes everything and is dev-only; outside
+    # dev, select a registered provider (see app/moderation.py).
+    moderation_backend: str = "allow_all"
+
     # send-message rate limit (per user + activity, fixed window).
     message_rate_limit: int = 20
     message_rate_window_seconds: int = 60
