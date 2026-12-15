@@ -39,6 +39,11 @@ async def get_visible_activity(
         return None
     if await are_mutual_friends(session, viewer.id, act.creator_id):
         return act
+    # Someone the host already let in keeps access to the activity they're part
+    # of (thread, photos, leaving) even if the friendship later ends.
+    part = await get_participant(session, act.id, viewer.id)
+    if part is not None and part.state in GOING_STATES:
+        return act
     return None
 
 

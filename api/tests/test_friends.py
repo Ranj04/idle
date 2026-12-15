@@ -146,3 +146,35 @@ def test_block_hides_friends_activity_from_mutual_friend(
     )
     assert client.get(f"/activities/{activity['id']}", headers=friend["headers"]).status_code == 404
     assert activity["id"] not in _feed_ids(client, friend)
+
+
+def test_unfriended_approved_participant_keeps_access(
+    client, make_user, make_activity, sfsu_campus_id
+):
+    owner = make_user(sfsu_campus_id, "owner@sfsu.edu")
+    friend = make_user(sfsu_campus_id, "friend@sfsu.edu")
+    _friend(client, owner, friend)
+    _friend(client, friend, owner)
+    activity = make_activity(owner["headers"], visibility="friends")
+    aid = activity["id"]
+    assert client.post(f"/activities/{aid}/requests", headers=friend["headers"]).status_code == 201
+    assert (
+        client.post(
+            f"/activities/{aid}/requests/{friend['user_id']}/approve", headers=owner["headers"]
+        ).status_code
+        == 200
+    )
+
+    unfriend = client.delete(f"/me/friends/{friend['user_id']}", headers=owner["headers"])
+    assert unfriend.status_code == 204
+    # Not discoverable any more, but the approved participant can still use it.
+    assert aid not in _feed_ids(client, friend)
+    assert client.get(f"/activities/{aid}", headers=friend["headers"]).status_code == 200
+    assert (
+        client.post(
+            f"/activities/{aid}/messages", headers=friend["headers"], json={"body": "still here"}
+        ).status_code
+        == 201
+    )
+    assert client.post(f"/activities/{aid}/leave", headers=friend["headers"]).status_code == 200
+    assert client.get(f"/activities/{aid}", headers=friend["headers"]).status_code == 404
