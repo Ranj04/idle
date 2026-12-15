@@ -1,7 +1,7 @@
 fastapi>=0.168,<0.169
 uvicorn[standard]>=0.57,<0.58
 pydantic-settings>=2.4,<3
-sqlalchemy[asyncio]>=2.0,<2.1
+sqlalchemy[asyncio]>=2.1,<2.2
 asyncpg>=0.32,<0.33
 psycopg2-binary>=2.9,<3
 alembic>=1.13,<2
