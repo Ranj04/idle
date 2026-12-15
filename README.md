@@ -57,11 +57,15 @@ The backend stack runs these services:
 | api      | 8000         | FastAPI (hot-reload via bind-mounted source)   |
 | postgres | 5432         | PostGIS-enabled (`imresamu/postgis:16-3.4`)    |
 | redis    | 6379         | rate-limiting + scheduled jobs                 |
-| minio    | 9000 / 9001  | S3-compatible object storage (console on 9001, login `idle` / `idle12345`) |
+| minio    | 9000 / 9001  | S3-compatible object storage (Chainguard's MinIO image; console on 9001, login `idle` / `idle12345`) |
 | migrate  | —            | one-shot: `alembic upgrade head` + demo seed, then exits |
 | worker   | —            | background job that unlocks photos when an activity ends |
 
 `make seed` re-runs the smaller base seed (`python -m app.seed`: campus + interests).
+
+MinIO's own `minio/minio` Docker Hub images are no longer published, so compose uses
+`cgr.dev/chainguard/minio`, which runs as a non-root user. If you have a `miniodata`
+volume from the old image, run `make clean` (wipes local data) before `make backend`.
 
 ## Dev-only defaults and deploying
 

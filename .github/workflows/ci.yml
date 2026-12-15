@@ -35,10 +35,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Start MinIO
         # Service containers can't take a command, so run MinIO directly.
+        # Same image as infra/docker-compose.yml (minio/minio is no longer on Docker Hub).
         run: |
           docker run -d --name minio -p 9000:9000 \
             -e MINIO_ROOT_USER=idle -e MINIO_ROOT_PASSWORD=idle12345 \
-            minio/minio:RELEASE.2025-09-07T16-13-09Z server /data
+            cgr.dev/chainguard/minio:latest@sha256:f6ecf956e424c4c2e1fc441a1066a49bf6fc941712572799185bc9670a595990 \
+            server /data
           for i in $(seq 1 30); do
             curl -sf http://localhost:9000/minio/health/live && exit 0
             sleep 2
