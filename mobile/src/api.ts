@@ -1,7 +1,16 @@
 import * as FileSystem from 'expo-file-system/legacy';
 
-// API client for the idle backend. In the iOS simulator, localhost reaches the host.
-export const API_BASE = 'http://localhost:8000';
+// API client for the idle backend. Set EXPO_PUBLIC_API_URL (e.g. in mobile/.env.local)
+// to reach the API from a physical device or the Android emulator. The localhost
+// fallback only works in the iOS simulator, where localhost reaches the host.
+export const DEFAULT_API_BASE = 'http://localhost:8000';
+
+export function resolveApiBase(configured: string | undefined): string {
+  const value = configured?.trim();
+  return (value || DEFAULT_API_BASE).replace(/\/+$/, '');
+}
+
+export const API_BASE = resolveApiBase(process.env.EXPO_PUBLIC_API_URL);
 
 let authToken: string | null = null;
 export function setAuthToken(token: string | null) {

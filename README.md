@@ -59,6 +59,17 @@ The backend stack runs these services:
 | redis    | 6379         | rate-limiting + scheduled jobs                 |
 | minio    | 9000 / 9001  | S3-compatible object storage (console on 9001) |
 
+## Pointing the app at the API
+
+The app reads the API base URL from `EXPO_PUBLIC_API_URL` and falls back to
+`http://localhost:8000`, which only reaches the host from the iOS simulator. For a
+physical device or the Android emulator, set it before starting Expo, e.g. in
+`mobile/.env.local` (gitignored):
+
+```bash
+EXPO_PUBLIC_API_URL=http://192.168.1.20:8000   # your machine's LAN IP
+```
+
 ## Mobile tests / lint
 
 ```bash
