@@ -183,6 +183,12 @@ class BlockedUserOut(BaseModel):
     display_name: str | None
 
 
+class FriendOut(BaseModel):
+    id: uuid.UUID
+    display_name: str | None
+    photo_url: str | None
+
+
 class ReportIn(BaseModel):
     target_type: ReportTargetType
     target_id: uuid.UUID

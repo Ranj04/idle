@@ -7,6 +7,7 @@ from app.config import settings
 from app.routers import (
     activities,
     auth,
+    friends,
     interests,
     me,
     messages,
@@ -26,6 +27,7 @@ if not _idle_logger.handlers:
 app = FastAPI(title=settings.app_name)
 app.include_router(auth.router)
 app.include_router(me.router)
+app.include_router(friends.router)
 app.include_router(interests.router)
 app.include_router(activities.router)
 app.include_router(participation.router)

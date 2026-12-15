@@ -5,6 +5,7 @@ from geoalchemy2 import Geography
 from geoalchemy2.elements import WKBElement
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     Enum,
     ForeignKey,
@@ -94,6 +95,21 @@ class UserInterest(Base):
     interest_id: Mapped[int] = mapped_column(
         ForeignKey("interests.id", ondelete="CASCADE"), primary_key=True
     )
+
+
+class Friendship(Base):
+    __tablename__ = "friendships"
+    __table_args__ = (
+        CheckConstraint("user_id <> friend_id", name="ck_friendships_not_self"),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    friend_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    created_at: Mapped[datetime] = _created_at()
 
 
 class Activity(Base):

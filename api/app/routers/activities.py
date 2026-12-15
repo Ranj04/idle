@@ -4,14 +4,21 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Depends, HTTPException, status
 from geoalchemy2.elements import WKTElement
 from redis.asyncio import Redis
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.activity_access import GOING_STATES, build_detail, get_scoped_activity
+from app.activity_access import GOING_STATES, build_detail, get_visible_activity
 from app.blocks import blocked_user_ids
 from app.db import get_session
-from app.enums import ActivityCategory, ActivityStatus, ParticipantState, WindowType
+from app.enums import (
+    ActivityCategory,
+    ActivityStatus,
+    ActivityVisibility,
+    ParticipantState,
+    WindowType,
+)
+from app.friends import mutual_friend_ids
 from app.models import Activity, ActivityParticipant, Campus, Interest, User, UserInterest
 from app.ranking import score_card
 from app.redis_client import get_redis
@@ -137,14 +144,23 @@ async def feed(
     if category is not None:
         stmt = stmt.where(Activity.category == category)
 
+    mutual_ids = await mutual_friend_ids(session, user.id)
+    stmt = stmt.where(
+        or_(
+            Activity.visibility == ActivityVisibility.campus,
+            Activity.creator_id == user.id,
+            Activity.creator_id.in_(mutual_ids),
+        )
+    )
+
     # Hide activities hosted by anyone in a block relationship (either direction).
     blocked = await blocked_user_ids(session, user.id)
     if blocked:
         stmt = stmt.where(Activity.creator_id.notin_(blocked))
 
     cards: list[tuple[float, datetime, FeedCardOut]] = []
-    for act, going_count, distance_m, creator_name, rep in (await session.execute(stmt)).all():
-        spots_left = max(act.max_participants - going_count, 0)
+    for act, going_total, distance_m, creator_name, rep in (await session.execute(stmt)).all():
+        spots_left = max(act.max_participants - going_total, 0)
         ranked = score_card(
             created_at=act.created_at,
             now=now,
@@ -169,7 +185,7 @@ async def feed(
                     ends_at=act.ends_at,
                     window_type=act.window_type,
                     status=act.status.value,
-                    going_count=going_count,
+                    going_count=going_total,
                     max_participants=act.max_participants,
                     spots_left=spots_left,
                     creator_display_name=creator_name,
@@ -190,7 +206,7 @@ async def get_activity(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> ActivityDetailOut:
-    act = await get_scoped_activity(session, activity_id, user.campus_id)
+    act = await get_visible_activity(session, activity_id, user)
     if act is None:
         raise HTTPException(status_code=404, detail="activity not found")
     return await build_detail(session, act, user)
@@ -204,7 +220,7 @@ async def update_activity(
     session: AsyncSession = Depends(get_session),
     redis: Redis = Depends(get_redis),
 ) -> ActivityDetailOut:
-    act = await get_scoped_activity(session, activity_id, user.campus_id)
+    act = await get_visible_activity(session, activity_id, user)
     if act is None:
         raise HTTPException(status_code=404, detail="activity not found")
     if act.creator_id != user.id:

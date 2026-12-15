@@ -1,5 +1,5 @@
-"""Shared activity access helpers used by the activity, participation, and
-message routers. Keeps campus scoping and capacity logic in one place.
+"""Shared activity access helpers used by activity-scoped routers. Keeps
+campus and visibility checks plus capacity logic in one place.
 """
 
 import uuid
@@ -7,7 +7,8 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.enums import ParticipantState
+from app.enums import ActivityVisibility, ParticipantState
+from app.friends import are_mutual_friends
 from app.models import Activity, ActivityParticipant, User
 from app.schemas import ActivityDetailOut, CreatorOut, ParticipantOut
 
@@ -15,14 +16,25 @@ from app.schemas import ActivityDetailOut, CreatorOut, ParticipantOut
 GOING_STATES = (ParticipantState.approved, ParticipantState.attended)
 
 
-async def get_scoped_activity(
-    session: AsyncSession, activity_id: uuid.UUID, campus_id: uuid.UUID
+async def get_visible_activity(
+    session: AsyncSession,
+    activity_id: uuid.UUID,
+    viewer: User,
+    *,
+    for_update: bool = False,
 ) -> Activity | None:
-    """Fetch an activity only if it belongs to the caller's campus."""
-    act = await session.get(Activity, activity_id)
-    if act is None or act.campus_id != campus_id:
+    """Fetch an activity only when the viewer may know it exists."""
+    stmt = select(Activity).where(Activity.id == activity_id)
+    if for_update:
+        stmt = stmt.with_for_update()
+    act = await session.scalar(stmt)
+    if act is None or act.campus_id != viewer.campus_id:
         return None
-    return act
+    if act.visibility != ActivityVisibility.friends or act.creator_id == viewer.id:
+        return act
+    if await are_mutual_friends(session, viewer.id, act.creator_id):
+        return act
+    return None
 
 
 async def going_count(session: AsyncSession, activity_id: uuid.UUID) -> int:

@@ -8,7 +8,7 @@ from app.activity_access import (
     GOING_STATES,
     build_detail,
     get_participant,
-    get_scoped_activity,
+    get_visible_activity,
     going_count,
 )
 from app.blocks import blocked_user_ids
@@ -28,8 +28,10 @@ _ACTIVE_STATES = (
 )
 
 
-async def _scoped_or_404(session, activity_id, campus_id):
-    act = await get_scoped_activity(session, activity_id, campus_id)
+async def _visible_or_404(session, activity_id, user, *, for_update=False):
+    act = await get_visible_activity(
+        session, activity_id, user, for_update=for_update
+    )
     if act is None:
         raise HTTPException(status_code=404, detail="activity not found")
     return act
@@ -45,7 +47,7 @@ async def request_to_join(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> ActivityDetailOut:
-    act = await _scoped_or_404(session, activity_id, user.campus_id)
+    act = await _visible_or_404(session, activity_id, user)
     if act.status == ActivityStatus.cancelled:
         raise HTTPException(status_code=400, detail="activity is cancelled")
     if act.ends_at <= datetime.now(UTC):
@@ -80,7 +82,7 @@ async def approve_request(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> ActivityDetailOut:
-    act = await _scoped_or_404(session, activity_id, user.campus_id)
+    act = await _visible_or_404(session, activity_id, user, for_update=True)
     if act.creator_id != user.id:
         raise HTTPException(status_code=403, detail="only the host can approve requests")
 
@@ -108,7 +110,7 @@ async def decline_request(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> ActivityDetailOut:
-    act = await _scoped_or_404(session, activity_id, user.campus_id)
+    act = await _visible_or_404(session, activity_id, user)
     if act.creator_id != user.id:
         raise HTTPException(status_code=403, detail="only the host can decline requests")
 
@@ -127,7 +129,7 @@ async def leave_activity(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> ActivityDetailOut:
-    act = await _scoped_or_404(session, activity_id, user.campus_id)
+    act = await _visible_or_404(session, activity_id, user)
     if act.creator_id == user.id:
         raise HTTPException(
             status_code=400, detail="the host can't leave; cancel the activity instead"

@@ -7,7 +7,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activity_access import get_scoped_activity, is_thread_member
+from app.activity_access import get_visible_activity, is_thread_member
 from app.blocks import blocked_user_ids
 from app.config import settings
 from app.db import get_session
@@ -56,7 +56,7 @@ async def upload_photo(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> PhotoOut:
-    act = await get_scoped_activity(session, activity_id, user.campus_id)
+    act = await get_visible_activity(session, activity_id, user)
     if act is None:
         raise HTTPException(status_code=404, detail="activity not found")
     if not await is_thread_member(session, act.id, user.id):
@@ -102,7 +102,7 @@ async def list_photos(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> list[PhotoOut]:
-    act = await get_scoped_activity(session, activity_id, user.campus_id)
+    act = await get_visible_activity(session, activity_id, user)
     if act is None:
         raise HTTPException(status_code=404, detail="activity not found")
     if not await is_thread_member(session, act.id, user.id):
