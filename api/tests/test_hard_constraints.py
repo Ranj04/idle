@@ -8,7 +8,11 @@ IMG = b"\xff\xd8\xff\xe0constraint-jpeg"
 def _paths():
     from app.main import app
 
-    return {r.path for r in app.routes if getattr(r, "path", None)}
+    # Included routers aren't flattened into app.routes on current FastAPI, so
+    # read every API path from the OpenAPI schema plus the top-level routes.
+    return set(app.openapi()["paths"]) | {
+        r.path for r in app.routes if getattr(r, "path", None)
+    }
 
 
 # --- Campus scoping is server-side and absolute -----------------------------

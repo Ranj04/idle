@@ -102,7 +102,8 @@ def test_message_blocked_by_moderation(
 def test_no_dm_endpoints_exist():
     from app.main import app
 
-    paths = {getattr(r, "path", None) for r in app.routes}
+    # Included routers aren't flattened into app.routes on current FastAPI.
+    paths = set(app.openapi()["paths"]) | {getattr(r, "path", None) for r in app.routes}
     message_paths = {p for p in paths if p and "messages" in p}
     # Messaging exists ONLY inside an activity thread.
     assert message_paths == {"/activities/{activity_id}/messages"}
