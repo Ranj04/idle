@@ -175,14 +175,15 @@ export const api = {
     request<Message>(`/activities/${id}/messages`, { method: 'POST', json: { body: bodyText } }),
 
   photos: (id: string) => request<Photo[]>(`/activities/${id}/photos`),
-  uploadPhoto: async (id: string, uri: string): Promise<Photo> => {
+  uploadPhoto: async (id: string, uri: string, mimeType = 'image/jpeg'): Promise<Photo> => {
     // expo-file-system handles local-file multipart uploads reliably in Expo Go,
     // unlike fetch + FormData (which silently fails for file:// URIs).
     const res = await FileSystem.uploadAsync(`${API_BASE}/activities/${id}/photos`, uri, {
       httpMethod: 'POST',
       uploadType: FileSystem.FileSystemUploadType.MULTIPART,
       fieldName: 'file',
-      mimeType: 'image/jpeg',
+      // The API checks this against the file's actual bytes.
+      mimeType,
       headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
     });
     if (res.status < 200 || res.status >= 300) {

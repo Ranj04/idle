@@ -53,7 +53,8 @@ export default function CameraScreen() {
     setBusy(true);
     triggerFlash();
     try {
-      await api.uploadPhoto(id, result.assets[0].uri);
+      const asset = result.assets[0];
+      await api.uploadPhoto(id, asset.uri, asset.mimeType ?? 'image/jpeg');
       setTaken((t) => [...t, { uri: result.assets![0].uri, at: new Date().toISOString() }]);
     } catch (e) {
       Alert.alert('Upload failed', e instanceof ApiError ? e.message : 'Try again');
