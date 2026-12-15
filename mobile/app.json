@@ -24,7 +24,15 @@
     "plugins": [
       "expo-secure-store",
       "expo-font",
-      "expo-splash-screen"
+      "expo-splash-screen",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "idle uses your photo library when you add a photo to an activity's shared camera roll.",
+          "cameraPermission": "idle uses your camera to take photos for an activity's shared camera roll."
+        }
+      ],
+      "expo-notifications"
     ]
   }
 }
