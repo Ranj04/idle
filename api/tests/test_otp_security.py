@@ -83,3 +83,12 @@ def test_unknown_backend_fails_closed(monkeypatch):
     monkeypatch.setattr(settings, "email_backend", "nope")
     with pytest.raises(EmailNotConfigured):
         get_email_sender()
+
+
+def test_wrong_guesses_do_not_extend_the_attempt_window(client, redis_db):
+    assert _request(client).status_code == 200
+    code = redis_db.get(f"otp:code:{EMAIL}")
+    assert _verify(client, _wrong(code)).status_code == 401
+    redis_db.expire(f"otp:attempts:{EMAIL}", 100)
+    assert _verify(client, _wrong(code)).status_code == 401
+    assert 0 < redis_db.ttl(f"otp:attempts:{EMAIL}") <= 100

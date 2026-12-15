@@ -56,7 +56,10 @@ async def verify_code(redis: Redis, email: str, code: str) -> bool:
         return False
 
     attempts = await redis.incr(_attempts_key(email))
-    await redis.expire(_attempts_key(email), settings.otp_ttl_seconds)
+    if attempts == 1:
+        # Fixed window from the first wrong guess, so extra guesses can't extend
+        # a lockout indefinitely.
+        await redis.expire(_attempts_key(email), settings.otp_ttl_seconds)
     if attempts > settings.otp_max_verify_attempts:
         # Too many wrong tries: burn the code.
         await redis.delete(_code_key(email))
