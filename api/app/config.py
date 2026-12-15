@@ -1,4 +1,10 @@
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Public, hard-coded fallback. Only acceptable for local dev.
+DEV_SECRET_KEY = "dev-insecure-secret-change-me-in-production-0000"
+DEV_ENVIRONMENTS = frozenset({"dev", "local"})
+MIN_SECRET_KEY_BYTES = 32
 
 
 class Settings(BaseSettings):
@@ -35,8 +41,9 @@ class Settings(BaseSettings):
     def s3_signing_endpoint(self) -> str:
         return self.s3_public_endpoint_url or self.s3_endpoint_url
 
-    # Auth / sessions. secret_key MUST be overridden via env in production.
-    secret_key: str = "dev-insecure-secret-change-me-in-production-0000"
+    # Auth / sessions. secret_key MUST be overridden via env outside dev: the app
+    # refuses to start with the default (or a short) key when ENVIRONMENT isn't dev.
+    secret_key: str = DEV_SECRET_KEY
     jwt_algorithm: str = "HS256"
     access_token_ttl_seconds: int = 60 * 60 * 24 * 30  # 30 days
 
@@ -58,6 +65,27 @@ class Settings(BaseSettings):
 
     # Push notifications. Dev: log to console. Prod: set true to send via Expo.
     push_enabled: bool = False
+
+    @property
+    def is_dev(self) -> bool:
+        return self.environment.strip().lower() in DEV_ENVIRONMENTS
+
+    @model_validator(mode="after")
+    def _fail_closed_outside_dev(self) -> "Settings":
+        """Refuse to start outside dev with a forgeable JWT signing key."""
+        if self.is_dev:
+            return self
+        if self.secret_key == DEV_SECRET_KEY:
+            raise ValueError(
+                f"SECRET_KEY is the public dev default; set a random SECRET_KEY "
+                f"(ENVIRONMENT={self.environment!r})"
+            )
+        if len(self.secret_key.encode()) < MIN_SECRET_KEY_BYTES:
+            raise ValueError(
+                f"SECRET_KEY must be at least {MIN_SECRET_KEY_BYTES} bytes outside dev "
+                f"(ENVIRONMENT={self.environment!r})"
+            )
+        return self
 
 
 settings = Settings()
