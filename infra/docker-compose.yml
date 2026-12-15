@@ -53,6 +53,8 @@ services:
   migrate:
     build:
       context: ../api
+      args:
+        REQUIREMENTS: requirements-dev.txt
     image: idle_api
     container_name: idle_migrate
     environment: &api_env
@@ -75,6 +77,8 @@ services:
   api:
     build:
       context: ../api
+      args:
+        REQUIREMENTS: requirements-dev.txt
     image: idle_api
     container_name: idle_api
     environment: *api_env
@@ -103,6 +107,8 @@ services:
   worker:
     build:
       context: ../api
+      args:
+        REQUIREMENTS: requirements-dev.txt
     image: idle_api
     container_name: idle_worker
     environment: *api_env
