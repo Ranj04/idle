@@ -33,8 +33,10 @@ seed:
 	$(COMPOSE) run --rm migrate python -m app.seed
 
 ## test: run the API test suite inside the container
+# Signed photo URLs must point at MinIO's in-network address so the tests,
+# which run inside the container, can fetch them.
 test:
-	$(COMPOSE) run --rm -e IDLE_TEST=1 api pytest
+	$(COMPOSE) run --rm -e IDLE_TEST=1 -e S3_PUBLIC_ENDPOINT_URL=http://minio:9000 api pytest
 
 ## down: stop all backend containers (keeps data)
 down:

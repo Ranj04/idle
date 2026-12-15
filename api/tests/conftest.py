@@ -3,17 +3,50 @@
 Integration tests run against a dedicated `idle_test` database and Redis db
 index 1, so dev data is never touched. Environment is set BEFORE importing the
 app so `settings` (and the module-level engine) bind to the test infra.
+
+Hosts come from env so the suite runs on the host and inside the compose `api`
+container alike: TEST_DATABASE_URL / TEST_REDIS_URL win; otherwise the test DB
+and Redis db 1 are derived from DATABASE_URL / REDIS_URL; otherwise localhost.
 """
 
 import asyncio
 import os
 import uuid
 
+from sqlalchemy.engine import make_url
+
+TEST_DB = os.environ.get("TEST_DB_NAME", "idle_test")
+
+
+def _test_database_url() -> str:
+    """Test DB URL: TEST_DATABASE_URL, else DATABASE_URL (e.g. the compose env)
+    with its database swapped for the test DB, else localhost."""
+    explicit = os.environ.get("TEST_DATABASE_URL")
+    if explicit:
+        return explicit
+    base = os.environ.get("DATABASE_URL", "postgresql+asyncpg://idle:idle@localhost:5432/idle")
+    return make_url(base).set(database=TEST_DB).render_as_string(hide_password=False)
+
+
+def _test_redis_url() -> str:
+    """Test Redis URL: TEST_REDIS_URL, else REDIS_URL's host on db 1, else localhost."""
+    explicit = os.environ.get("TEST_REDIS_URL")
+    if explicit:
+        return explicit
+    base = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
+    return base.rsplit("/", 1)[0] + "/1" if base.count("/") >= 3 else base.rstrip("/") + "/1"
+
+
+_DB_URL = make_url(_test_database_url())
+TEST_DB = _DB_URL.database
+TEST_REDIS_URL = _test_redis_url()
+
 # Must be set before any `app.*` import.
-os.environ["DATABASE_URL"] = "postgresql+asyncpg://idle:idle@localhost:5432/idle_test"
-os.environ["REDIS_URL"] = "redis://localhost:6379/1"
+os.environ["DATABASE_URL"] = _DB_URL.render_as_string(hide_password=False)
+os.environ["REDIS_URL"] = TEST_REDIS_URL
 os.environ["SECRET_KEY"] = "test-secret-test-secret-test-secret-0123"
 os.environ["S3_BUCKET"] = "idle-test-photos"
+os.environ["ENVIRONMENT"] = "dev"
 os.environ["IDLE_TEST"] = "1"
 
 import psycopg2  # noqa: E402
@@ -21,8 +54,14 @@ import pytest  # noqa: E402
 import redis as redispy  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-ADMIN_DSN = dict(host="localhost", port=5432, user="idle", password="idle")
-TEST_DB = "idle_test"
+ADMIN_DSN = dict(
+    host=_DB_URL.host or "localhost",
+    port=_DB_URL.port or 5432,
+    user=_DB_URL.username,
+    password=_DB_URL.password,
+)
+# Maintenance DB used to drop/create the test DB (always exists in Postgres).
+ADMIN_DB = os.environ.get("TEST_ADMIN_DB", "postgres")
 
 
 def _admin_exec(dbname: str, *statements: str) -> None:
@@ -42,7 +81,7 @@ def _setup_test_db():
     # collation first (the PostGIS image ships an older collation version, which
     # otherwise blocks CREATE DATABASE from copying the template).
     _admin_exec(
-        "idle",
+        ADMIN_DB,
         "ALTER DATABASE template1 REFRESH COLLATION VERSION",
         f"SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
         f"WHERE datname='{TEST_DB}' AND pid <> pg_backend_pid()",
@@ -72,7 +111,7 @@ def _clean_state(_setup_test_db):
         "TRUNCATE TABLE users CASCADE",
         "DELETE FROM campuses WHERE 'sfsu.edu' <> ALL(email_domains)",
     )
-    redispy.Redis(host="localhost", port=6379, db=1).flushdb()
+    redispy.Redis.from_url(TEST_REDIS_URL).flushdb()
     yield
 
 
@@ -86,7 +125,7 @@ def client():
 
 @pytest.fixture
 def redis_db():
-    return redispy.Redis(host="localhost", port=6379, db=1, decode_responses=True)
+    return redispy.Redis.from_url(TEST_REDIS_URL, decode_responses=True)
 
 
 @pytest.fixture
