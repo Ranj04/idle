@@ -1,8 +1,8 @@
 """One-time passcode issuance/verification and a small Redis rate limiter.
 
-Codes live in Redis with a TTL and a per-code verify-attempt cap. In dev the
-code is logged to the server console; production wires a real email provider
-here behind the same `deliver_code` seam.
+Codes live in Redis with a TTL and a per-code verify-attempt cap.
+Delivery goes through the `app.mailer` seam: in dev the console backend logs
+the code; outside dev a real provider must be configured or delivery fails.
 """
 
 import logging
@@ -11,6 +11,7 @@ import secrets
 from redis.asyncio import Redis
 
 from app.config import settings
+from app.mailer import EmailSender
 
 logger = logging.getLogger("idle.otp")
 
@@ -64,6 +65,12 @@ async def verify_code(redis: Redis, email: str, code: str) -> bool:
     return False
 
 
-def deliver_code(email: str, code: str) -> None:
-    """Deliver the code. Dev: log to console. Prod: real email provider (env seam)."""
-    logger.info("OTP for %s is %s", email, code)
+async def deliver_code(sender: EmailSender, email: str, code: str) -> None:
+    """Email the code. The code itself is never logged here."""
+    minutes = max(settings.otp_ttl_seconds // 60, 1)
+    await sender.send(
+        to=email,
+        subject="Your idle sign-in code",
+        body=f"Your idle sign-in code is {code}. It expires in {minutes} minutes.",
+    )
+    logger.info("otp.delivered to=%s", email)

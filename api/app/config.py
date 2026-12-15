@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     otp_rate_limit: int = 5
     otp_rate_window_seconds: int = 300  # 5 minutes
 
+    # Outbound email (OTP delivery). "console" logs the email and is dev-only;
+    # outside dev, select a registered provider (see app/mailer.py).
+    email_backend: str = "console"
+
     # send-message rate limit (per user + activity, fixed window).
     message_rate_limit: int = 20
     message_rate_window_seconds: int = 60

@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -7,11 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db import get_session
+from app.mailer import EmailNotConfigured, get_email_sender
 from app.models import Campus, User
 from app.otp import deliver_code, issue_code, rate_limit_ok, verify_code
 from app.redis_client import get_redis
 from app.schemas import DetailOut, RequestOtpIn, TokenOut, VerifyOtpIn
 from app.security import create_access_token
+
+logger = logging.getLogger("idle.auth")
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -38,6 +42,15 @@ async def request_otp(
 ) -> DetailOut:
     email = str(body.edu_email)
 
+    try:
+        sender = get_email_sender()
+    except EmailNotConfigured as exc:
+        logger.error("request-otp refused: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="email delivery is not configured",
+        ) from exc
+
     allowed = await rate_limit_ok(
         redis,
         f"otp:rl:{email.lower()}",
@@ -58,7 +71,7 @@ async def request_otp(
         )
 
     code = await issue_code(redis, email)
-    deliver_code(email, code)
+    await deliver_code(sender, email, code)
     return DetailOut(detail="verification code sent")
 
 
