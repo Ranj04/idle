@@ -114,7 +114,7 @@ async def post_message(
         ).all()
         if uid not in blocked
     ]
-    await notify_new_message(session, act, user, recipients)
+    await notify_new_message(session, act, user, body.body, recipients)
 
     return MessageOut(
         id=msg.id,

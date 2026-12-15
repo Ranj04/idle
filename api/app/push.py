@@ -81,9 +81,13 @@ async def notify_approval(session: AsyncSession, activity: Activity, joiner_id: 
 
 
 async def notify_new_message(
-    session: AsyncSession, activity: Activity, author: User, recipient_ids: Iterable[uuid.UUID]
+    session: AsyncSession,
+    activity: Activity,
+    author: User,
+    message_text: str,
+    recipient_ids: Iterable[uuid.UUID],
 ) -> None:
-    body = (author.display_name or "Someone") + ": "
+    body = f"{author.display_name or 'Someone'}: {message_text}"
     await notify_users(
         session,
         recipient_ids,

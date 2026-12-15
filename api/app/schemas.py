@@ -1,7 +1,15 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, EmailStr, Field, model_validator
+from pydantic import (
+    BaseModel,
+    EmailStr,
+    Field,
+    HttpUrl,
+    TypeAdapter,
+    field_validator,
+    model_validator,
+)
 
 from app.enums import (
     ActivityCategory,
@@ -53,9 +61,19 @@ class MeOut(BaseModel):
 
 class MeUpdateIn(BaseModel):
     display_name: str | None = Field(default=None, max_length=80)
-    photo_url: str | None = None
+    photo_url: str | None = Field(default=None, max_length=2048)
     bio: str | None = Field(default=None, max_length=500)
     interest_ids: list[int] | None = None
+
+    @field_validator("photo_url")
+    @classmethod
+    def _https_photo_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        url = TypeAdapter(HttpUrl).validate_python(value)
+        if url.scheme != "https":
+            raise ValueError("photo_url must use https")
+        return value
 
 
 class PushTokenIn(BaseModel):

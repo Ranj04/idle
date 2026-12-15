@@ -1,5 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import delete, select
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
@@ -17,9 +17,24 @@ async def register_push_token(
     session: AsyncSession = Depends(get_session),
 ) -> DetailOut:
     """Register this device's Expo push token for the current user."""
+    await session.execute(
+        update(User)
+        .where(User.id != user.id, User.expo_push_token == body.token)
+        .values(expo_push_token=None)
+    )
     user.expo_push_token = body.token
     await session.commit()
     return DetailOut(detail="registered")
+
+
+@router.delete("/me/push-token", status_code=status.HTTP_204_NO_CONTENT)
+async def clear_push_token(
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    user.expo_push_token = None
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 async def _serialize_me(session: AsyncSession, user: User) -> MeOut:
