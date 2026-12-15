@@ -53,6 +53,7 @@ import psycopg2  # noqa: E402
 import pytest  # noqa: E402
 import redis as redispy  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from psycopg2 import sql  # noqa: E402
 
 ADMIN_DSN = dict(
     host=_DB_URL.host or "localhost",
@@ -64,13 +65,17 @@ ADMIN_DSN = dict(
 ADMIN_DB = os.environ.get("TEST_ADMIN_DB", "postgres")
 
 
-def _admin_exec(dbname: str, *statements: str) -> None:
+def _admin_exec(dbname: str, *statements) -> None:
+    """Run statements in autocommit. Each is SQL text/Composed, or (sql, params)."""
     conn = psycopg2.connect(dbname=dbname, **ADMIN_DSN)
     conn.autocommit = True
     try:
         with conn.cursor() as cur:
             for stmt in statements:
-                cur.execute(stmt)
+                if isinstance(stmt, tuple):
+                    cur.execute(*stmt)
+                else:
+                    cur.execute(stmt)
     finally:
         conn.close()
 
@@ -83,10 +88,13 @@ def _setup_test_db():
     _admin_exec(
         ADMIN_DB,
         "ALTER DATABASE template1 REFRESH COLLATION VERSION",
-        f"SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
-        f"WHERE datname='{TEST_DB}' AND pid <> pg_backend_pid()",
-        f"DROP DATABASE IF EXISTS {TEST_DB}",
-        f"CREATE DATABASE {TEST_DB}",
+        (
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+            "WHERE datname = %s AND pid <> pg_backend_pid()",
+            (TEST_DB,),
+        ),
+        sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(TEST_DB)),
+        sql.SQL("CREATE DATABASE {}").format(sql.Identifier(TEST_DB)),
     )
 
     from alembic import command
