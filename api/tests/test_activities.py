@@ -136,3 +136,56 @@ def test_patch_creator_only(client, make_user, sfsu_campus_id):
 def test_create_rejects_past_ends_at(client, make_user, sfsu_campus_id):
     user = make_user(sfsu_campus_id, "a@sfsu.edu")
     assert _create(client, user["headers"], ends_at=_future(-1)).status_code == 400
+
+
+def test_editing_end_time_updates_existing_photo_unlock(
+    client, make_user, make_activity, sfsu_campus_id
+):
+    owner = make_user(sfsu_campus_id, "owner@sfsu.edu")
+    activity = make_activity(owner["headers"])
+    uploaded = client.post(
+        f"/activities/{activity['id']}/photos",
+        headers=owner["headers"],
+        files={"file": ("shot.jpg", b"\xff\xd8\xffphoto", "image/jpeg")},
+    )
+    assert uploaded.status_code == 201, uploaded.text
+
+    new_end = _future(8)
+    updated = client.patch(
+        f"/activities/{activity['id']}",
+        headers=owner["headers"],
+        json={"ends_at": new_end},
+    )
+    assert updated.status_code == 200, updated.text
+    photos = client.get(
+        f"/activities/{activity['id']}/photos", headers=owner["headers"]
+    ).json()
+    assert datetime.fromisoformat(photos[0]["unlocks_at"]) == datetime.fromisoformat(new_end)
+
+
+def test_cannot_reduce_capacity_below_going_count(
+    client, make_user, make_activity, sfsu_campus_id
+):
+    owner = make_user(sfsu_campus_id, "owner@sfsu.edu")
+    first = make_user(sfsu_campus_id, "first@sfsu.edu")
+    second = make_user(sfsu_campus_id, "second@sfsu.edu")
+    activity = make_activity(owner["headers"], max_participants=5)
+    for joiner in (first, second):
+        client.post(
+            f"/activities/{activity['id']}/requests", headers=joiner["headers"]
+        )
+        client.post(
+            f"/activities/{activity['id']}/requests/{joiner['user_id']}/approve",
+            headers=owner["headers"],
+        )
+
+    response = client.patch(
+        f"/activities/{activity['id']}",
+        headers=owner["headers"],
+        json={"max_participants": 2},
+    )
+    assert response.status_code == 400
+    detail = client.get(
+        f"/activities/{activity['id']}", headers=owner["headers"]
+    ).json()
+    assert detail["max_participants"] == 5

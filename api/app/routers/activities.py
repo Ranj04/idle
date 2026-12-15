@@ -4,11 +4,11 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Depends, HTTPException, status
 from geoalchemy2.elements import WKTElement
 from redis.asyncio import Redis
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.activity_access import GOING_STATES, build_detail, get_visible_activity
+from app.activity_access import GOING_STATES, build_detail, get_visible_activity, going_count
 from app.blocks import blocked_user_ids
 from app.db import get_session
 from app.enums import (
@@ -19,7 +19,7 @@ from app.enums import (
     WindowType,
 )
 from app.friends import mutual_friend_ids
-from app.models import Activity, ActivityParticipant, Campus, Interest, User, UserInterest
+from app.models import Activity, ActivityParticipant, Campus, Interest, Photo, User, UserInterest
 from app.ranking import score_card
 from app.redis_client import get_redis
 from app.scheduler import schedule_unlock, unschedule_unlock
@@ -238,6 +238,11 @@ async def update_activity(
     if body.window_type is not None:
         act.window_type = body.window_type
     if body.max_participants is not None:
+        if body.max_participants < await going_count(session, act.id):
+            raise HTTPException(
+                status_code=400,
+                detail="max_participants cannot be below the current going count",
+            )
         act.max_participants = body.max_participants
     if body.visibility is not None:
         act.visibility = body.visibility
@@ -245,6 +250,9 @@ async def update_activity(
         act.starts_at = _aware(body.starts_at)
     if body.ends_at is not None:
         act.ends_at = _aware(body.ends_at)
+        await session.execute(
+            update(Photo).where(Photo.activity_id == act.id).values(unlocks_at=act.ends_at)
+        )
     if body.lat is not None and body.lon is not None:
         act.geo = _point(body.lat, body.lon)
     if body.cancel:
