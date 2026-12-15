@@ -220,7 +220,9 @@ async def update_activity(
     session: AsyncSession = Depends(get_session),
     redis: Redis = Depends(get_redis),
 ) -> ActivityDetailOut:
-    act = await get_visible_activity(session, activity_id, user)
+    act = await get_visible_activity(
+        session, activity_id, user, for_update=True  # serialize with approvals
+    )
     if act is None:
         raise HTTPException(status_code=404, detail="activity not found")
     if act.creator_id != user.id:
