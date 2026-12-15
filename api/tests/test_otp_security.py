@@ -1,4 +1,4 @@
-"""OTP delivery goes through the email seam; the console sender is dev-only."""
+"""OTP hardening: guess budget survives reissue, daily cap, dev-only console email."""
 
 import asyncio
 import logging
@@ -13,6 +13,42 @@ EMAIL = "guesser@sfsu.edu"
 
 def _request(client, email=EMAIL):
     return client.post("/auth/request-otp", json={"edu_email": email})
+
+
+def _verify(client, code, email=EMAIL):
+    return client.post("/auth/verify-otp", json={"edu_email": email, "code": code})
+
+
+def _wrong(code: str) -> str:
+    return "000000" if code != "000000" else "111111"
+
+
+def test_guess_limit_survives_new_code(client, redis_db):
+    assert _request(client).status_code == 200
+    code = redis_db.get(f"otp:code:{EMAIL}")
+    for _ in range(settings.otp_max_verify_attempts):
+        assert _verify(client, _wrong(code)).status_code == 401
+
+    # A fresh code must not reset the wrong-attempt counter.
+    assert _request(client).status_code == 200
+    new_code = redis_db.get(f"otp:code:{EMAIL}")
+    assert _verify(client, new_code).status_code == 401
+    assert redis_db.get(f"otp:code:{EMAIL}") is None  # burned
+
+
+def test_success_resets_attempts(client, redis_db):
+    assert _request(client).status_code == 200
+    code = redis_db.get(f"otp:code:{EMAIL}")
+    assert _verify(client, _wrong(code)).status_code == 401
+    assert _verify(client, code).status_code == 200
+    assert redis_db.get(f"otp:attempts:{EMAIL}") is None
+
+
+def test_daily_cap(client, monkeypatch):
+    monkeypatch.setattr(settings, "otp_rate_limit", 100)
+    monkeypatch.setattr(settings, "otp_daily_limit", 3)
+    codes = [_request(client).status_code for _ in range(4)]
+    assert codes == [200, 200, 200, 429]
 
 
 def test_dev_console_sender_logs_code(client, redis_db, caplog):

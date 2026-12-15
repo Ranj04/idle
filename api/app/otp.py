@@ -1,6 +1,7 @@
 """One-time passcode issuance/verification and a small Redis rate limiter.
 
-Codes live in Redis with a TTL and a per-code verify-attempt cap.
+Codes live in Redis with a TTL. Wrong verify attempts are counted per email,
+not per code, so requesting a fresh code doesn't reset the guess budget.
 Delivery goes through the `app.mailer` seam: in dev the console backend logs
 the code; outside dev a real provider must be configured or delivery fails.
 """
@@ -33,10 +34,13 @@ async def rate_limit_ok(redis: Redis, key: str, limit: int, window_seconds: int)
 
 
 async def issue_code(redis: Redis, email: str) -> str:
-    """Generate, store (with TTL), and return a fresh 6-digit code."""
+    """Generate, store (with TTL), and return a fresh 6-digit code.
+
+    The wrong-attempt counter is deliberately left alone: it only resets on a
+    successful verify or when it expires, so reissuing can't buy more guesses.
+    """
     code = f"{secrets.randbelow(1_000_000):06d}"
     await redis.set(_code_key(email), code, ex=settings.otp_ttl_seconds)
-    await redis.delete(_attempts_key(email))
     return code
 
 

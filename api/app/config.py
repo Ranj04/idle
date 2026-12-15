@@ -51,9 +51,10 @@ class Settings(BaseSettings):
     otp_ttl_seconds: int = 600  # 10 minutes
     otp_max_verify_attempts: int = 5
 
-    # request-otp rate limit (per email, fixed window).
+    # request-otp rate limit (per email, fixed window), plus a daily cap.
     otp_rate_limit: int = 5
     otp_rate_window_seconds: int = 300  # 5 minutes
+    otp_daily_limit: int = 20
 
     # Outbound email (OTP delivery). "console" logs the email and is dev-only;
     # outside dev, select a registered provider (see app/mailer.py).

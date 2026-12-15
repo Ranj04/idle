@@ -56,6 +56,11 @@ async def request_otp(
         f"otp:rl:{email.lower()}",
         settings.otp_rate_limit,
         settings.otp_rate_window_seconds,
+    ) and await rate_limit_ok(
+        redis,
+        f"otp:rl:day:{email.lower()}",
+        settings.otp_daily_limit,
+        24 * 60 * 60,
     )
     if not allowed:
         raise HTTPException(
