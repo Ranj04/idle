@@ -32,7 +32,7 @@ jobs:
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Start MinIO
         # Service containers can't take a command, so run MinIO directly.
         # Same image as infra/docker-compose.yml (minio/minio is no longer on Docker Hub).
@@ -64,7 +64,7 @@ jobs:
       run:
         working-directory: mobile
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
