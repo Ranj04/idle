@@ -23,6 +23,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
 
   const signOut = async () => {
+    // Stop this device getting the signed-out user's notifications. Best-effort:
+    // the token may already be invalid (that's one reason we sign out).
+    try {
+      await api.clearPushToken();
+    } catch {
+      // ignore
+    }
     await SecureStore.deleteItemAsync(TOKEN_KEY);
     setAuthToken(null);
     setToken(null);

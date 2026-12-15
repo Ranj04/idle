@@ -147,6 +147,7 @@ export const api = {
     request<Me>('/me', { method: 'PATCH', json: patch }),
   registerPushToken: (token: string) =>
     request<{ detail: string }>('/me/push-token', { method: 'POST', json: { token } }),
+  clearPushToken: () => request<null>('/me/push-token', { method: 'DELETE' }),
   interests: () => request<{ id: number; label: string }[]>('/interests'),
 
   feed: (params: { when?: string; category?: string } = {}) => {
