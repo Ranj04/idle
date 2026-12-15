@@ -126,3 +126,23 @@ def test_adding_same_friend_edge_is_idempotent(
     b = make_user(sfsu_campus_id, "b@sfsu.edu")
     assert _friend(client, a, b).status_code == 200
     assert _friend(client, a, b).status_code == 200
+
+
+def test_block_hides_friends_activity_from_mutual_friend(
+    client, make_user, make_activity, sfsu_campus_id
+):
+    owner = make_user(sfsu_campus_id, "owner@sfsu.edu")
+    friend = make_user(sfsu_campus_id, "friend@sfsu.edu")
+    activity = make_activity(owner["headers"], visibility="friends")
+    assert _friend(client, owner, friend).status_code == 200
+    assert _friend(client, friend, owner).status_code == 200
+    assert client.get(f"/activities/{activity['id']}", headers=friend["headers"]).status_code == 200
+
+    assert (
+        client.post(
+            "/blocks", headers=owner["headers"], json={"blocked_id": str(friend["user_id"])}
+        ).status_code
+        == 201
+    )
+    assert client.get(f"/activities/{activity['id']}", headers=friend["headers"]).status_code == 404
+    assert activity["id"] not in _feed_ids(client, friend)

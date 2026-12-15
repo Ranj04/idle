@@ -7,6 +7,7 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.blocks import blocked_user_ids
 from app.enums import ActivityVisibility, ParticipantState
 from app.friends import are_mutual_friends
 from app.models import Activity, ActivityParticipant, User
@@ -32,6 +33,10 @@ async def get_visible_activity(
         return None
     if act.visibility != ActivityVisibility.friends or act.creator_id == viewer.id:
         return act
+    # Friends-only: hidden from anyone in a block relationship with the host,
+    # even if the friendship edges still exist.
+    if act.creator_id in await blocked_user_ids(session, viewer.id):
+        return None
     if await are_mutual_friends(session, viewer.id, act.creator_id):
         return act
     return None
